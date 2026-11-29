@@ -7,6 +7,7 @@ import StarterKit from "@tiptap/starter-kit";
 type HeadingLevel = 1 | 2 | 3;
 
 export type TiptapMarkdownEditor = {
+  caretBounds: () => { top: number; bottom: number };
   getMarkdown: () => string;
   setMarkdown: (markdown: string, notify?: boolean) => void;
   setEditable: (editable: boolean) => void;
@@ -81,6 +82,7 @@ export function createTiptapMarkdownEditor(options: CreateEditorOptions): Tiptap
   const focus = () => editor.chain().focus();
 
   return {
+    caretBounds: () => editor.view.coordsAtPos(editor.state.selection.head),
     getMarkdown: () => editor.getMarkdown(),
     setMarkdown(markdown, notify = false) {
       editor.commands.setContent(markdown, { contentType: "markdown", emitUpdate: notify });

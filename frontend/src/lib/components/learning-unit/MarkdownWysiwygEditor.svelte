@@ -1,6 +1,7 @@
 <script lang="ts">
   import { browser } from "$app/environment";
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
+  import { watchLearnerEditor } from "./learner-editor-viewport";
   import type { TiptapMarkdownEditor } from "./tiptap-markdown-editor";
 
   let {
@@ -23,6 +24,8 @@
 
   let compactToolbar = $state(false);
   let formattingOpen = $state(false);
+  let formatToggle = $state<HTMLButtonElement>();
+  let paragraphFormat = $state<HTMLSelectElement>();
   let host = $state<HTMLDivElement | null>(null);
   let fallbackTextarea = $state<HTMLTextAreaElement | null>(null);
   let editor = $state<TiptapMarkdownEditor | null>(null);
@@ -133,8 +136,26 @@
 
   onMount(() => {
     void mountEditor();
+    const root = host?.closest<HTMLElement>(".learning-markdown-editor");
+    async function setCompactToolbar(compact: boolean) {
+      if (compact === compactToolbar) return;
+      const moveFocus = !compact && document.activeElement === formatToggle;
+      // Keep the active control visible when opening the keyboard reduces the viewport.
+      if (compact && root?.querySelector("fieldset:focus-within")) {
+        formattingOpen = true;
+      }
+      compactToolbar = compact;
+      await tick();
+      if (moveFocus) {
+        // Removing the toggle returns focus to the body unless another control took it.
+        if (!compactToolbar && document.activeElement === document.body) paragraphFormat?.focus();
+      }
+    }
+    if (root?.closest(".learning-submission-editor")) {
+      return watchLearnerEditor(root, setCompactToolbar, () => editor?.caretBounds());
+    }
     const query = window.matchMedia("(max-width: 40rem)");
-    const update = () => { compactToolbar = query.matches; };
+    const update = () => setCompactToolbar(query.matches);
     update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
@@ -191,12 +212,13 @@
 
 <div class:learning-markdown-editor--disabled={disabled} class="learning-markdown-editor">
   {#if compactToolbar && editorReady}
-    <button class="learning-markdown-editor__format-toggle" type="button" aria-expanded={formattingOpen} onclick={() => { formattingOpen = !formattingOpen; }}>Formatierung <span aria-hidden="true">{formattingOpen ? "−" : "+"}</span></button>
+    <button bind:this={formatToggle} class="learning-markdown-editor__format-toggle" type="button" aria-expanded={formattingOpen} onclick={() => { formattingOpen = !formattingOpen; }}>Formatierung <span aria-hidden="true">{formattingOpen ? "−" : "+"}</span></button>
   {/if}
   <fieldset class="learning-markdown-editor__controls" hidden={compactToolbar && editorReady && !formattingOpen} disabled={disabled}>
     {#if editorReady}
       <div class="learning-markdown-editor__toolbar" role="toolbar" aria-label="Text formatieren">
       <select
+        bind:this={paragraphFormat}
         aria-label="Absatzformat"
         onchange={(event) => {
           const selected = Number((event.currentTarget as HTMLSelectElement).value);

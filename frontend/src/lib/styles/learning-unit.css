@@ -6898,3 +6898,12 @@ button.learner-material-context__module-toggle:focus-visible,
   .markdown-diagram__image[data-theme="dark"] img { filter: invert(1) hue-rotate(180deg); }
   .markdown-diagram--rendered details { display: none; }
 }
+
+/* The learner can type in a narrow split pane even on a wide screen. */
+.learning-submission-editor .learning-markdown-editor__surface .tiptap,
+.learning-submission-editor .learning-markdown-editor > textarea {
+  box-sizing: border-box;
+  min-height: min(15rem, var(--writing-height, 15rem));
+  max-height: min(28rem, var(--writing-height, 28rem));
+  overflow-y: auto;
+}

@@ -61,6 +61,13 @@ test("@feature-acceptance keeps question and answer above the iPad keyboard", as
     await answer.press("End");
     await answer.press("a");
     expect(await log.evaluate(el => el.scrollTop)).toBe(0);
+    const previousHeight = await log.evaluate(el => el.clientHeight);
+    await simulateKeyboard(learner.page, 400);
+    await expect.poll(() => log.evaluate(el => el.clientHeight)).toBeGreaterThan(previousHeight);
+    await log.evaluate(() => new Promise(requestAnimationFrame));
+    expect(await log.evaluate(el => el.scrollTop)).toBe(0);
+
+    const draft = await answer.inputValue();
     // Exercise the send button without sending learner text to an external AI provider.
     const turns = "**/dialog-sessions/*/turns";
     await learner.page.route(turns, route => route.fulfill({
@@ -69,7 +76,24 @@ test("@feature-acceptance keeps question and answer above the iPad keyboard", as
     const sent = learner.page.waitForRequest(request => request.url().endsWith("/turns") && request.method() === "POST");
     await learner.page.getByRole("button", { name: "Antwort senden" }).click();
     expect((await sent).postDataJSON().student_message_md).toContain("Dritte Zeile");
-    await expect(learner.page.getByText("Testunterbrechung")).toBeVisible();
+    const failure = learner.page.getByText("Testunterbrechung");
+    await expect(failure).toBeVisible();
+    await answer.focus();
+    await expect(answer).toHaveValue(draft);
+    await expect.soft.poll(() => failure.evaluate(el => {
+      const viewport = window.visualViewport!;
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return box.top >= viewport.offsetTop && box.bottom <= viewport.offsetTop + viewport.height
+        && el.contains(hit);
+    })).toBe(true);
+
+    const steps = learner.page.getByRole("list", { name: "Ablauf der Aufgabe" });
+    const layoutHeight = await learner.page.evaluate(() => window.innerHeight);
+    await simulateKeyboard(learner.page, layoutHeight / 2, 0, 2);
+    await expect.soft(steps).toBeVisible();
+    await simulateKeyboard(learner.page, layoutHeight / 2 - 160, 0, 2);
+    await expect(steps).toBeHidden();
     await learner.page.unroute(turns);
     await learner.page.reload();
     await learner.page.getByRole("button", { name: "Zur Abschlussaufgabe" }).click();

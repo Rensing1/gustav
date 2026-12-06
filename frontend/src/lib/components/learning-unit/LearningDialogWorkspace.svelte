@@ -112,6 +112,7 @@
   let selectedStarter = $state<{ text: string; source: string } | null>(null);
   let pending = $state(false);
   let error = $state<string | null>(null);
+  const conversationError = $derived(error && session?.status === "active" && !readOnly && !closingPhase);
   let transcriptElement = $state<HTMLDivElement | null>(null);
   let lastScrolledAssistantMessageId = $state<string | null>(null);
 
@@ -386,8 +387,10 @@
       const { top, bottom } = visibleWindow();
       // Safari can pan the visual viewport as well as shrink it. Its bottom
       // edge alone does not tell us how much writing space was lost.
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
-      const editing = node.contains(document.activeElement) && window.innerHeight - viewportHeight > 80;
+      const viewport = window.visualViewport;
+      // Undo pinch zoom before comparing the two heights in layout pixels.
+      const unzoomedHeight = viewport ? viewport.height * viewport.scale : window.innerHeight;
+      const editing = node.contains(document.activeElement) && window.innerHeight - unzoomedHeight > 80;
       node.toggleAttribute("data-keyboard", editing);
       if (editing) {
         node.style.setProperty("--dialog-top", top + "px");
@@ -421,7 +424,10 @@
 
 <section class="dialog-workspace" aria-label="KI-Dialog">
   {#if pending && !session}<p>Lädt …</p>{/if}
-  {#if error}<StatusMessage tone="error" title="Dialog konnte nicht fortgesetzt werden" description={error} />{/if}
+  {#snippet errorMessage()}
+    <StatusMessage tone="error" title="Dialog konnte nicht fortgesetzt werden" description={error} onDismiss={() => error = null} />
+  {/snippet}
+  {#if error && !conversationError}{@render errorMessage()}{/if}
   {#if session}
     <nav class="dialog-workspace__switch" aria-label="Arbeitsbereich wählen">
       <button
@@ -479,7 +485,7 @@
         onCommit={(value) => onCommitTaskColumnRatio?.(value)}
       />
 
-      <div use:fitDialog class="dialog-main" class:dialog-main--result={session.status === "completed"} class:dialog-main--with-steps={session.status === "active" && !readOnly && Boolean(session.dialog.closing_prompt_md)} data-dialog-surface="task">
+      <div use:fitDialog class="dialog-main" class:dialog-main--error={conversationError} class:dialog-main--result={session.status === "completed"} class:dialog-main--with-steps={session.status === "active" && !readOnly && Boolean(session.dialog.closing_prompt_md)} data-dialog-surface="task">
         {#if session.status === "active" && !readOnly && session.dialog.closing_prompt_md}
           <ol class="dialog-steps" aria-label="Ablauf der Aufgabe">
             <li aria-current={!closingPhase ? "step" : undefined}>Gespräch</li>
@@ -538,6 +544,7 @@
               </div>
             </section>
           {:else}
+            {#if conversationError}{@render errorMessage()}{/if}
             <section class="dialog-composer" aria-label="Dialog fortsetzen">
               {#if session.dialog.response_mode === "hybrid" && session.initial_starters_status === "failed" && session.initial_generation_attempts < 3}
                 <button class="workspace-top-action workspace-top-action--quiet" type="button" disabled={pending} onclick={start}>Erste Satzanfänge erneut erzeugen</button>

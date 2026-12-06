@@ -10,6 +10,14 @@ import { seedLearnerDialogCourse } from "./support/seed-data";
 
 const password = e2ePassword;
 
+function visibleAboveKeyboard(el: Element) {
+  const viewport = window.visualViewport!;
+  const box = el.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  return box.top >= viewport.offsetTop && box.bottom <= viewport.offsetTop + viewport.height
+    && el.contains(hit);
+}
+
 async function authenticatedPage(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
   const context = await newBrowserContext(browser, { baseURL: webBase });
   return { context, page: await context.newPage() };
@@ -80,20 +88,20 @@ test("@feature-acceptance keeps question and answer above the iPad keyboard", as
     await expect(failure).toBeVisible();
     await answer.focus();
     await expect(answer).toHaveValue(draft);
-    await expect.soft.poll(() => failure.evaluate(el => {
-      const viewport = window.visualViewport!;
-      const box = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return box.top >= viewport.offsetTop && box.bottom <= viewport.offsetTop + viewport.height
-        && el.contains(hit);
-    })).toBe(true);
+    await expect.soft.poll(() => failure.evaluate(visibleAboveKeyboard)).toBe(true);
 
     const steps = learner.page.getByRole("list", { name: "Ablauf der Aufgabe" });
     const layoutHeight = await learner.page.evaluate(() => window.innerHeight);
-    await simulateKeyboard(learner.page, layoutHeight / 2, 0, 2);
+    const zoom = { offsetTop: 0, offsetLeft: 120, scale: 2 };
+    await simulateKeyboard(learner.page, layoutHeight / 2, zoom);
     await expect.soft(steps).toBeVisible();
-    await simulateKeyboard(learner.page, layoutHeight / 2 - 160, 0, 2);
+    await simulateKeyboard(learner.page, layoutHeight / 2 - 160, zoom);
     await expect(steps).toBeHidden();
+    await expect.soft.poll(() => answer.evaluate(field => {
+      const box = field.getBoundingClientRect();
+      const viewport = window.visualViewport!;
+      return box.left >= viewport.offsetLeft - 1 && box.right <= viewport.offsetLeft + viewport.width + 1;
+    }), { message: "Both reply field edges fit the panned, zoomed viewport" }).toBe(true);
     await learner.page.unroute(turns);
     await learner.page.reload();
     await learner.page.getByRole("button", { name: "Zur Abschlussaufgabe" }).click();
@@ -102,7 +110,7 @@ test("@feature-acceptance keeps question and answer above the iPad keyboard", as
     await simulateKeyboard(learner.page, 360);
     await learner.page.setViewportSize({ width: 1194, height: 834 });
     // A panned iPad viewport can end at the layout bottom despite the open keyboard.
-    await simulateKeyboard(learner.page, 360, 474);
+    await simulateKeyboard(learner.page, 360, { offsetTop: 474 });
     await expect.poll(() => closingAnswer.evaluate(field => {
       const viewport = window.visualViewport!;
       const prompt = document.getElementById("dialog-closing-prompt")!.getBoundingClientRect();
@@ -110,8 +118,20 @@ test("@feature-acceptance keeps question and answer above the iPad keyboard", as
         && field.getBoundingClientRect().bottom <= viewport.offsetTop + viewport.height + 1;
     })).toBe(true);
     await expect(closingAnswer).toHaveValue("Meine Erkenntnis");
-    await simulateKeyboard(learner.page, 834, 0);
-    await learner.page.getByRole("button", { name: "Gespräch und Antwort abgeben" }).click();
+    const submit = learner.page.getByRole("button", { name: "Gespräch und Antwort abgeben" });
+    await learner.page.route("**/dialog-sessions/*/complete", route => route.fulfill({
+      status: 503, json: { detail: "Abgabe vorübergehend unterbrochen" }
+    }), { times: 1 });
+    await submit.click();
+    const closingFailure = learner.page.getByText("Abgabe vorübergehend unterbrochen");
+    await expect(closingFailure).toBeVisible();
+    await closingAnswer.focus();
+    await expect(closingAnswer).toHaveValue("Meine Erkenntnis");
+    await expect.soft.poll(() => closingFailure.evaluate(visibleAboveKeyboard), {
+      message: "The closing error stays visible while editing the draft"
+    }).toBe(true);
+    await simulateKeyboard(learner.page, 834, { offsetTop: 0 });
+    await submit.click();
     await expect(learner.page.getByRole("region", { name: "Deine Bearbeitung", exact: true })).toBeVisible();
   } finally {
     await learner.context.close();

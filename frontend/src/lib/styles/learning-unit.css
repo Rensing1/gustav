@@ -6911,10 +6911,11 @@ button.learner-material-context__module-toggle:focus-visible,
 /* Keep both reading and writing surfaces inside the docked keyboard's visible window. */
 .dialog-layout .dialog-main[data-keyboard] {
   position: fixed;
-  inset: var(--dialog-top) 0 auto;
+  inset: var(--dialog-top) auto auto var(--dialog-left);
   z-index: 20;
   box-sizing: border-box;
   height: var(--dialog-height);
+  width: var(--dialog-width);
   min-height: 0;
   max-height: none;
   grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
@@ -6961,6 +6962,9 @@ button.learner-material-context__module-toggle:focus-visible,
 }
 .dialog-layout .dialog-main--error[data-keyboard] {
   grid-template-rows: minmax(0, 1fr) fit-content(35%) minmax(0, 1fr);
+}
+.dialog-layout[data-phase="closing"] .dialog-main--error[data-keyboard] {
+  grid-template-rows: fit-content(35%) minmax(0, 1fr);
 }
 .dialog-main--error > .status-message {
   min-height: 0;

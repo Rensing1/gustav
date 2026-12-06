@@ -6907,3 +6907,47 @@ button.learner-material-context__module-toggle:focus-visible,
   max-height: min(28rem, var(--writing-height, 28rem));
   overflow-y: auto;
 }
+
+/* Keep both reading and writing surfaces inside the docked keyboard's visible window. */
+.dialog-layout .dialog-main[data-keyboard] {
+  position: fixed;
+  inset: var(--dialog-top) 0 auto;
+  z-index: 20;
+  box-sizing: border-box;
+  height: var(--dialog-height);
+  min-height: 0;
+  max-height: none;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.dialog-main[data-keyboard] .dialog-steps { display: none; }
+.dialog-main[data-keyboard] .dialog-transcript,
+.dialog-main[data-keyboard] .dialog-composer,
+.dialog-main[data-keyboard] .dialog-closing {
+  overflow-y: auto;
+  min-height: 0;
+  max-height: none;
+  padding: 0.5rem;
+}
+
+.dialog-main[data-keyboard] .dialog-composer,
+.dialog-main[data-keyboard] .dialog-closing {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.dialog-main[data-keyboard] .dialog-composer > .workspace-field,
+.dialog-main[data-keyboard] .dialog-composer__actions { order: -1; }
+.dialog-main[data-keyboard] .workspace-field textarea {
+  box-sizing: content-box;
+  width: auto;
+  min-height: 4.5em;
+  height: 4.5em;
+  line-height: 1.5;
+  padding: 0.25rem;
+}
+.dialog-layout[data-phase="closing"] .dialog-main[data-keyboard] {
+  grid-template-rows: minmax(0, 1fr);
+}
+.dialog-layout[data-phase="closing"] .dialog-main[data-keyboard] .dialog-transcript { display: none; }

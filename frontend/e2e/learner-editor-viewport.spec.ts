@@ -1,3 +1,4 @@
+import { simulateKeyboard } from "./support/keyboard";
 import type { Locator } from "@playwright/test";
 import { newBrowserContext } from "./support/browser-context";
 import { expect, test, type Browser, type BrowserContext, type Page } from "./support/feature-test";
@@ -12,16 +13,6 @@ const password = e2ePassword;
 async function authenticatedPage(browser: Browser): Promise<{ context: BrowserContext; page: Page }> {
   const context = await newBrowserContext(browser, { baseURL: webBase, hasTouch: true });
   return { context, page: await context.newPage() };
-}
-
-async function simulateKeyboard(page: Page, visibleHeight: number) {
-  await page.evaluate((available) => {
-    const viewport = window.visualViewport!;
-    Object.defineProperty(viewport, "height", { configurable: true, value: available });
-    Object.defineProperty(viewport, "offsetTop", { configurable: true, value: 16 });
-    window.dispatchEvent(new Event("scroll"));
-    viewport.dispatchEvent(new Event("resize"));
-  }, visibleHeight);
 }
 
 async function targetGeometry(editor: Locator, marker?: string) {

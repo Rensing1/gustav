@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { observeLearnerViewport, visibleWindow } from "./learner-viewport";
   import { browserUUID } from "$lib/utils/browser-uuid";
   import { onMount, tick } from "svelte";
   import LearnerTaskContext from "$lib/components/learning-unit/LearnerTaskContext.svelte";
@@ -252,11 +253,19 @@
 
     // A responsive layout can shorten the transcript without changing its
     // messages. Keep the current question in view after that reflow.
+    let following = true;
+    function rememberPosition() {
+      following = transcript!.scrollHeight - transcript!.clientHeight - transcript!.scrollTop <= 2;
+    }
+    transcript.addEventListener("scroll", rememberPosition);
     const observer = new ResizeObserver(() => {
-      if (currentAssistantMessageId()) transcript.scrollTop = transcript.scrollHeight;
+      if (following && currentAssistantMessageId()) transcript.scrollTop = transcript.scrollHeight;
     });
     observer.observe(transcript);
-    return () => observer.disconnect();
+    return () => {
+      transcript.removeEventListener("scroll", rememberPosition);
+      observer.disconnect();
+    };
   });
 
   async function requestPayload<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -371,6 +380,36 @@
     finally { pending = false; }
   }
 
+  // Fit the conversation and composer into the part of the window above a docked keyboard.
+  function fitDialog(node: HTMLElement) {
+    function update() {
+      const { top, bottom } = visibleWindow();
+      // Safari can pan the visual viewport as well as shrink it. Its bottom
+      // edge alone does not tell us how much writing space was lost.
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+      const editing = node.contains(document.activeElement) && window.innerHeight - viewportHeight > 80;
+      node.toggleAttribute("data-keyboard", editing);
+      if (editing) {
+        node.style.setProperty("--dialog-top", top + "px");
+        node.style.setProperty("--dialog-height", Math.max(0, bottom - top) + "px");
+      }
+    }
+    const stop = observeLearnerViewport(node, update);
+    node.addEventListener("focusin", update);
+    node.addEventListener("focusout", schedule);
+    function schedule() {
+      queueMicrotask(update);
+    }
+    update();
+    return {
+      destroy() {
+        stop();
+        node.removeEventListener("focusin", update);
+        node.removeEventListener("focusout", schedule);
+      }
+    };
+  }
+
   onMount(() => {
     if (existingSessionId) {
       void loadExisting(existingSessionId);
@@ -440,7 +479,7 @@
         onCommit={(value) => onCommitTaskColumnRatio?.(value)}
       />
 
-      <div class="dialog-main" class:dialog-main--result={session.status === "completed"} class:dialog-main--with-steps={session.status === "active" && !readOnly && Boolean(session.dialog.closing_prompt_md)} data-dialog-surface="task">
+      <div use:fitDialog class="dialog-main" class:dialog-main--result={session.status === "completed"} class:dialog-main--with-steps={session.status === "active" && !readOnly && Boolean(session.dialog.closing_prompt_md)} data-dialog-surface="task">
         {#if session.status === "active" && !readOnly && session.dialog.closing_prompt_md}
           <ol class="dialog-steps" aria-label="Ablauf der Aufgabe">
             <li aria-current={!closingPhase ? "step" : undefined}>Gespräch</li>

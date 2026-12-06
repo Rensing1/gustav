@@ -1,3 +1,5 @@
+import { observeLearnerViewport, visibleWindow } from "./learner-viewport";
+
 /** Smallest scroll that puts a line between two visible edges. */
 export function revealDistance(start: number, end: number, top: number, bottom: number) {
   if (start < top) return start - top;
@@ -12,7 +14,6 @@ export function watchLearnerEditor(
 ) {
   const viewport = window.visualViewport;
   const pane = root.closest<HTMLElement>(".learner-task-workbench__main");
-  const header = document.querySelector(".global-header");
   let frame = 0;
   let reveal = false;
   let targetWasVisible = false;
@@ -34,14 +35,6 @@ export function watchLearnerEditor(
     // ProseMirror also resolves empty paragraphs, where a DOM Range can have zero height.
     const bounds = () => (field.isContentEditable && caretBounds?.()) || field.getBoundingClientRect();
     return { field, bounds };
-  }
-
-  function visibleWindow() {
-    const top = viewport?.offsetTop ?? 0;
-    return {
-      top: Math.max(top, header?.getBoundingClientRect().bottom ?? top),
-      bottom: top + (viewport?.height ?? window.innerHeight)
-    };
   }
 
   function visiblePane(windowBox: { top: number; bottom: number }) {
@@ -127,8 +120,7 @@ export function watchLearnerEditor(
     reveal = true;
     schedule();
   }
-  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
-  observer?.observe(root);
+  const stopObserving = observeLearnerViewport(root, schedule, viewportScrolled);
   // Navigation keys, taps and assistive input all report native selection changes.
   // A key release on its own carries no information about the caret.
   function selectionChanged() {
@@ -144,20 +136,14 @@ export function watchLearnerEditor(
   events.forEach(event => root.addEventListener(event, editing));
   root.addEventListener("focusout", schedule);
   window.addEventListener("scroll", rememberVisibility, true);
-  viewport?.addEventListener("resize", schedule);
-  viewport?.addEventListener("scroll", viewportScrolled);
-  window.addEventListener("resize", schedule);
   schedule();
   return () => {
-    observer?.disconnect();
+    stopObserving();
     cancelAnimationFrame(frame);
     frame = -1; // Invalidate a pending render acknowledgement on teardown.
     document.removeEventListener("selectionchange", selectionChanged);
     events.forEach(event => root.removeEventListener(event, editing));
     root.removeEventListener("focusout", schedule);
     window.removeEventListener("scroll", rememberVisibility, true);
-    viewport?.removeEventListener("resize", schedule);
-    viewport?.removeEventListener("scroll", viewportScrolled);
-    window.removeEventListener("resize", schedule);
   };
 }

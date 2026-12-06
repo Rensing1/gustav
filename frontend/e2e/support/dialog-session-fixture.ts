@@ -29,6 +29,7 @@ export async function prepareCompletedDialogTurn(input: {
   taskId: string;
   learnerSub: string;
   longTranscript?: boolean;
+  multilineQuestion?: boolean;
 }): Promise<string> {
   if (!e2eDatabaseUrl) {
     throw new Error("E2E_DATABASE_URL or SESSION_DATABASE_URL is required for dialog feature acceptance");
@@ -70,7 +71,7 @@ export async function prepareCompletedDialogTurn(input: {
         idempotency_key, generation_started_at, completed_at
       )
       select id, 1, '${studentMessage}', 'completed',
-             'Welche Textstelle belegt diese Beobachtung?', '{}', 1,
+             '${input.multilineQuestion ? "Welche Textstelle ist wichtig?\n\nWer spricht?\n\nWas ist die Aussage?" : "Welche Textstelle belegt diese Beobachtung?"}', '{}', 1,
              'e2e-dialog-turn-1', now(), now()
         from target
       returning session_id
